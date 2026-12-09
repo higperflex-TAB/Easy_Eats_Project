@@ -1,5 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   Image,
   ImageBackground,
@@ -11,15 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useQuickEats } from './src/context/QuickEatsContext';
+import { foodCatalog } from './src/data/foodCatalog';
 
 type Screen = 'welcome' | 'home' | 'restaurant' | 'cart' | 'orders' | 'profile';
-type FoodItem = {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  image: string;
-};
 
 const colors = {
   red: '#E7192D',
@@ -42,29 +38,7 @@ const photos = {
   welcome: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1200&q=85',
 };
 
-const menu: FoodItem[] = [
-  {
-    id: 'chicken-meal',
-    name: 'Chicken Meal',
-    description: '1 piece chicken, chips + drink',
-    price: 75,
-    image: photos.chicken,
-  },
-  {
-    id: 'zinger-burger',
-    name: 'Zinger Burger',
-    description: 'Crispy chicken burger',
-    price: 65,
-    image: photos.hero,
-  },
-  {
-    id: 'bucket-for-two',
-    name: 'Bucket for 2',
-    description: '4 pieces chicken, chips + 2 drinks',
-    price: 150,
-    image: photos.fries,
-  },
-];
+const restaurantMenu = foodCatalog.filter((item) => item.restaurant === 'KFC');
 
 const restaurants = [
   { name: 'KFC', detail: 'Chicken · Fast Food', rating: '4.5', time: '30–45 min', image: photos.chicken },
@@ -77,6 +51,8 @@ const categories = [
   { label: 'Pizza', emoji: '🍕' },
   { label: 'Chicken', emoji: '🍗' },
   { label: 'Drinks', emoji: '🥤' },
+  { label: 'Pasta', emoji: '🍝' },
+  { label: 'Salads', emoji: '🥗' },
 ];
 
 function ActionButton({
@@ -118,35 +94,50 @@ function SectionHeading({ title, action, onAction }: { title: string; action?: s
   );
 }
 
-export default function App() {
-  const [screen, setScreen] = useState<Screen>('welcome');
+export default function App({ screen }: { screen: Screen }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
-  const [favorite, setFavorite] = useState(false);
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const { favorite, setFavorite, cartLines, changeCartQuantity, clearCart } = useQuickEats();
 
-  const cartItems = useMemo(
-    () => menu.filter((item) => (quantities[item.id] ?? 0) > 0),
-    [quantities],
-  );
-  const itemCount = cartItems.reduce((sum, item) => sum + quantities[item.id], 0);
-  const subtotal = cartItems.reduce((sum, item) => sum + item.price * quantities[item.id], 0);
+  const itemCount = cartLines.reduce((sum, line) => sum + line.quantity, 0);
+  const subtotal = cartLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
   const deliveryFee = itemCount > 0 ? 15 : 0;
   const filteredRestaurants = restaurants.filter((restaurant) =>
     `${restaurant.name} ${restaurant.detail}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const filteredFood = foodCatalog.filter((item) => {
+    const matchesCategory = !category || item.category === category;
+    const matchesSearch = `${item.name} ${item.description} ${item.category} ${item.restaurant}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
+    return matchesCategory && matchesSearch;
+  });
 
-  const addItem = (id: string) => {
-    setQuantities((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
+  const openFood = (itemId: string) => router.push(`/food/${itemId}`);
+
+  const setScreen = (next: Screen) => {
+    switch (next) {
+      case 'welcome':
+        router.replace('/');
+        break;
+      case 'home':
+        router.push('/home');
+        break;
+      case 'restaurant':
+        router.push('/restaurant');
+        break;
+      case 'cart':
+        router.push('/cart');
+        break;
+      case 'orders':
+        router.push('/orders');
+        break;
+      case 'profile':
+        router.push('/profile');
+        break;
+    }
   };
-
-  const changeQuantity = (id: string, change: number) => {
-    setQuantities((current) => {
-      const next = Math.max(0, (current[id] ?? 0) + change);
-      return { ...current, [id]: next };
-    });
-  };
-
   const openTab = (next: Screen) => setScreen(next);
 
   const renderWelcome = () => (
@@ -211,7 +202,7 @@ export default function App() {
         <ImageBackground source={{ uri: photos.hero }} imageStyle={styles.promoImage} style={styles.promo}>
           <View style={styles.promoScrim} />
           <View style={styles.promoContent}>
-            <Text style={styles.promoTag}>TODAY'S SPECIAL</Text>
+            <Text style={styles.promoTag}>TODAY&apos;S SPECIAL</Text>
             <Text style={styles.promoTitle}>Delicious Food{'\n'}Delivered Fast!</Text>
             <Pressable style={styles.promoButton} onPress={() => setScreen('restaurant')}>
               <Text style={styles.promoButtonText}>Order now  →</Text>
@@ -260,18 +251,39 @@ export default function App() {
           })}
         </ScrollView>
 
-        <SectionHeading title="Popular near you" action="View menu" onAction={() => setScreen('restaurant')} />
-        <Pressable style={styles.featuredCard} onPress={() => setScreen('restaurant')}>
-          <Image source={{ uri: photos.hero }} style={styles.featuredImage} />
-          <View style={styles.featuredCopy}>
-            <Text style={styles.featuredName}>Zinger Burger</Text>
-            <Text style={styles.restaurantDetail}>Crispy, juicy and made fresh</Text>
-            <Text style={styles.featuredPrice}>K65 <Text style={styles.rating}>★ 4.8</Text></Text>
-          </View>
-          <Pressable accessibilityLabel="Add Zinger Burger to cart" style={styles.addButton} onPress={() => addItem('zinger-burger')}>
-            <Text style={styles.addButtonText}>+</Text>
-          </Pressable>
-        </Pressable>
+        <SectionHeading
+          title={category || (search ? 'Food results' : 'Popular near you')}
+          action={category || search ? 'Clear filters' : undefined}
+          onAction={() => {
+            setCategory('');
+            setSearch('');
+          }}
+        />
+        {filteredFood.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalCards}>
+            {filteredFood.map((item) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Customize ${item.name}`}
+                style={styles.restaurantCard}
+                onPress={() => openFood(item.id)}
+              >
+                <Image source={{ uri: item.image }} style={styles.restaurantImage} />
+                <View style={styles.restaurantInfo}>
+                  <Text style={styles.restaurantName}>{item.name}</Text>
+                  <Text style={styles.restaurantDetail}>{item.restaurant} · {item.category}</Text>
+                  <View style={styles.foodCardFooter}>
+                    <Text style={styles.foodCardPrice}>K{item.price}</Text>
+                    <Text style={styles.foodCardAction}>Customize ›</Text>
+                  </View>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <Text style={styles.emptySearch}>No food matches these filters. Try another search.</Text>
+        )}
       </ScrollView>
       {renderBottomNav()}
     </>
@@ -298,25 +310,29 @@ export default function App() {
             <Text style={styles.summaryMeta}>◷  30–45 min</Text>
           </View>
         </View>
-        <Text style={styles.restaurantDescription}>Finger Lickin' Good!</Text>
+        <Text style={styles.restaurantDescription}>Finger Lickin&apos; Good!</Text>
         <View style={styles.menuHeading}>
           <Text style={styles.menuHeadingTitle}>Menu</Text>
           <Text style={styles.menuHeadingHint}>Popular picks</Text>
         </View>
-        {menu.map((item) => (
-          <View key={item.id} style={styles.menuCard}>
+        {restaurantMenu.map((item) => (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Customize ${item.name}`}
+            onPress={() => openFood(item.id)}
+            style={styles.menuCard}
+          >
             <Image source={{ uri: item.image }} style={styles.menuImage} />
             <View style={styles.menuCopy}>
               <Text style={styles.menuItemName}>{item.name}</Text>
               <Text style={styles.restaurantDetail}>{item.description}</Text>
               <View style={styles.menuFooter}>
                 <Text style={styles.menuPrice}>K{item.price}</Text>
-                <Pressable accessibilityLabel={`Add ${item.name} to cart`} onPress={() => addItem(item.id)} style={styles.addButton}>
-                  <Text style={styles.addButtonText}>+</Text>
-                </Pressable>
+                <Text style={styles.customizeAction}>Customize ›</Text>
               </View>
             </View>
-          </View>
+          </Pressable>
         ))}
         <View style={styles.bottomSpacer} />
       </ScrollView>
@@ -338,12 +354,12 @@ export default function App() {
           <Text style={styles.controlGlyph}>‹</Text>
         </Pressable>
         <Text style={styles.pageHeaderTitle}>Your Cart</Text>
-        <Pressable accessibilityLabel="Clear cart" onPress={() => setQuantities({})}>
+        <Pressable accessibilityLabel="Clear cart" onPress={clearCart}>
           <Text style={styles.clearCart}>Clear</Text>
         </Pressable>
       </View>
       <ScrollView style={styles.cartScroll} contentContainerStyle={styles.cartContent}>
-        {cartItems.length === 0 ? (
+        {cartLines.length === 0 ? (
           <View style={styles.emptyCart}>
             <Text style={styles.emptyCartEmoji}>🛍️</Text>
             <Text style={styles.emptyCartTitle}>Your cart is empty</Text>
@@ -353,25 +369,32 @@ export default function App() {
         ) : (
           <>
             <View style={styles.cartRestaurant}>
-              <Text style={styles.cartRestaurantMark}>K</Text>
+              <Text style={styles.cartRestaurantMark}>✓</Text>
               <View>
-                <Text style={styles.menuItemName}>KFC</Text>
-                <Text style={styles.restaurantDetail}>30–45 min · Lusaka</Text>
+                <Text style={styles.menuItemName}>Your selections</Text>
+                <Text style={styles.restaurantDetail}>{itemCount} customized item{itemCount === 1 ? '' : 's'}</Text>
               </View>
             </View>
-            {cartItems.map((item) => (
-              <View key={item.id} style={styles.cartRow}>
-                <Image source={{ uri: item.image }} style={styles.cartImage} />
+            {cartLines.map((line) => (
+              <View key={line.key} style={styles.cartRow}>
+                <Image source={{ uri: line.item.image }} style={styles.cartImage} />
                 <View style={styles.cartItemCopy}>
-                  <Text style={styles.menuItemName}>{item.name}</Text>
-                  <Text style={styles.menuPrice}>K{item.price}</Text>
+                  <Text style={styles.menuItemName}>{line.item.name}</Text>
+                  <Text style={styles.restaurantDetail}>{line.item.restaurant}</Text>
+                  {line.selectedOptions.length > 0 ? (
+                    <Text style={styles.cartCustomization}>{line.selectedOptions.join(' · ')}</Text>
+                  ) : null}
+                  {line.specialInstructions ? (
+                    <Text style={styles.cartCustomization}>Note: {line.specialInstructions}</Text>
+                  ) : null}
+                  <Text style={styles.menuPrice}>K{line.unitPrice} each</Text>
                 </View>
                 <View style={styles.quantityControl}>
-                  <Pressable accessibilityLabel={`Decrease ${item.name} quantity`} onPress={() => changeQuantity(item.id, -1)} style={styles.quantityButton}>
+                  <Pressable accessibilityLabel={`Decrease ${line.item.name} quantity`} onPress={() => changeCartQuantity(line.key, -1)} style={styles.quantityButton}>
                     <Text style={styles.quantityGlyph}>−</Text>
                   </Pressable>
-                  <Text style={styles.quantityValue}>{quantities[item.id]}</Text>
-                  <Pressable accessibilityLabel={`Increase ${item.name} quantity`} onPress={() => changeQuantity(item.id, 1)} style={styles.quantityButton}>
+                  <Text style={styles.quantityValue}>{line.quantity}</Text>
+                  <Pressable accessibilityLabel={`Increase ${line.item.name} quantity`} onPress={() => changeCartQuantity(line.key, 1)} style={styles.quantityButton}>
                     <Text style={[styles.quantityGlyph, styles.quantityPlus]}>+</Text>
                   </Pressable>
                 </View>
@@ -388,7 +411,7 @@ export default function App() {
           </>
         )}
       </ScrollView>
-      {cartItems.length > 0 ? (
+      {cartLines.length > 0 ? (
         <View style={styles.checkoutPanel}>
           <View style={styles.priceLine}><Text style={styles.priceLabel}>Subtotal</Text><Text style={styles.priceValue}>K{subtotal}</Text></View>
           <View style={styles.priceLine}><Text style={styles.priceLabel}>Delivery Fee</Text><Text style={styles.priceValue}>K{deliveryFee}</Text></View>
@@ -397,13 +420,12 @@ export default function App() {
           <ActionButton
             label={`Proceed to Checkout  ·  K${subtotal + deliveryFee}`}
             onPress={() => {
-              setQuantities({});
+              clearCart();
               setScreen('orders');
             }}
           />
         </View>
       ) : null}
-      {renderBottomNav()}
     </>
   );
 
@@ -546,7 +568,7 @@ const styles = StyleSheet.create({
   clearSearch: { color: colors.muted, fontSize: 24, paddingLeft: 8 },
   promo: { height: 178, borderRadius: 20, overflow: 'hidden', marginBottom: 26, justifyContent: 'center' },
   promoImage: { borderRadius: 20 },
-  promoScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(23,23,23,0.52)' },
+  promoScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(23,23,23,0.52)' },
   promoContent: { paddingHorizontal: 20, paddingVertical: 18 },
   promoTag: { color: '#FFDAD7', fontSize: 10, fontWeight: '800', letterSpacing: 1.2, marginBottom: 7 },
   promoTitle: { color: colors.white, fontSize: 22, lineHeight: 27, fontWeight: '800' },
@@ -562,6 +584,9 @@ const styles = StyleSheet.create({
   restaurantName: { color: colors.ink, fontSize: 16, fontWeight: '800', marginBottom: 4 },
   restaurantDetail: { color: colors.muted, fontSize: 12 },
   restaurantMeta: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 9 },
+  foodCardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  foodCardPrice: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  foodCardAction: { color: colors.redDark, fontSize: 12, fontWeight: '700' },
   rating: { color: colors.ink, fontSize: 12, fontWeight: '700' },
   metaDot: { color: colors.muted, fontSize: 13 },
   emptySearch: { color: colors.muted, fontSize: 14, marginBottom: 24 },
@@ -579,7 +604,7 @@ const styles = StyleSheet.create({
   addButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.redDark, alignItems: 'center', justifyContent: 'center' },
   addButtonText: { color: colors.white, fontSize: 25, lineHeight: 29, fontWeight: '500' },
   welcome: { flex: 1, backgroundColor: colors.ink, justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 42, paddingBottom: 26 },
-  welcomeScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18,16,16,0.68)' },
+  welcomeScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(18,16,16,0.68)' },
   welcomeBrand: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   brandMark: { width: 76, height: 76, borderRadius: 22, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   brandMarkText: { color: colors.white, fontSize: 44, fontWeight: '800' },
@@ -624,6 +649,7 @@ const styles = StyleSheet.create({
   menuItemName: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   menuFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 3 },
   menuPrice: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  customizeAction: { color: colors.redDark, fontSize: 12, fontWeight: '700' },
   bottomSpacer: { height: 20 },
   stickyCart: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stickyCartInfo: { color: colors.ink, fontSize: 14, fontWeight: '700' },
@@ -640,6 +666,7 @@ const styles = StyleSheet.create({
   cartRow: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
   cartImage: { width: 67, height: 67, borderRadius: 12, backgroundColor: colors.canvas },
   cartItemCopy: { flex: 1, gap: 6 },
+  cartCustomization: { color: colors.muted, fontSize: 11, lineHeight: 15 },
   quantityControl: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0EDED', borderRadius: 20, paddingHorizontal: 4, paddingVertical: 3, gap: 5 },
   quantityButton: { width: 27, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   quantityGlyph: { color: colors.ink, fontSize: 20, lineHeight: 22 },

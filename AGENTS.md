@@ -1,41 +1,145 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# QuickEats Project Rules
 
-## Expo has changed — do not trust your training data
+These are repository-wide instructions for every contributor and coding agent.
+Follow them before implementing or reviewing features. If a task explicitly
+requires a product or design change, update the relevant documentation and
+implementation together.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+## Project source of truth
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- Read [APPLICATION_DESIGN.md](./APPLICATION_DESIGN.md) for product scope,
+  implemented screens, route structure, state ownership, and current prototype
+  boundaries.
+- Read [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) before creating or restyling UI.
+  Treat its palette, mobile-first layout, components, and content guidance as
+  the project visual rules.
+- Keep both documents accurate when a task intentionally changes architecture,
+  navigation, product behavior, or design tokens. Do not silently let the code
+  and documents drift apart.
+- The app is currently a client-side prototype. Do not present sample user,
+  restaurant, review, courier, delivery, or ETA values as live or verified.
+  Backend, authentication, payment, and real-time tracking are not implemented.
 
-## Commands
+## Stack and platform requirements
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+- This is a TypeScript React Native application using Expo SDK 58, Expo Router,
+  and React Native Web. Preserve Android, iOS, and web compatibility.
+- Before changing Expo, Expo Router, or React Native APIs, check the installed
+  Expo version in `package.json` and consult that SDK's versioned documentation:
+  `https://docs.expo.dev/versions/v<major>.0.0/`.
+- For broader or corrected Expo guidance, use `https://docs.expo.dev/llms.txt`
+  and follow its links to the relevant current documentation. Do not rely on
+  memory for version-sensitive APIs.
+- Use Expo's Continuous Native Generation. Do not hand-create or edit
+  generated `android/` or `ios/` directories; configure native behavior via
+  `app.json` and supported config plugins.
+- Prefer Expo SDK packages and APIs when they meet the requirement. Check the
+  SDK-compatible version before adding dependencies and update
+  `package-lock.json` with `package.json`.
+- This project uses npm. Do not introduce another package manager or lockfile
+  unless the user explicitly requests it.
+- Expo Go only includes its bundled native modules. If a feature adds a native
+  dependency that Expo Go does not include, explain that a development build is
+  needed and use the SDK-documented workflow.
+- For cloud builds, signing, submissions, or over-the-air updates, follow
+  Expo's current services guidance at `https://docs.expo.dev/eas/index.md`.
+  Do not assume local Android Studio or Xcode is required for cloud builds.
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+## Architecture and navigation
+
+- Use Expo Router for all screen navigation. Route files belong in `src/app/`;
+  `_layout.tsx` files define navigators. Do not add a separate navigation
+  library or implement route changes with a screen-name state variable.
+- Keep route files thin. The current top-level routes render the matching
+  screen from the root `App.tsx`; the dynamic `src/app/food/[itemId].tsx` route
+  renders `src/components/FoodDetailsScreen.tsx`. Retain that pattern unless
+  the task calls for a deliberate, documented refactor.
+- Keep non-route code outside `src/app/`. Put shared state in
+  `src/context/`, reusable components in `src/components/`, catalog data in
+  `src/data/`, and feature utilities or hooks in appropriately named folders
+  under `src/`.
+- `src/app/_layout.tsx` is the root layout and owns app-wide providers. Do not
+  duplicate providers in individual route files.
+- Use the existing `QuickEatsContext` for state that must persist across route
+  changes (configured cart lines and favorite state). Keep purely
+  presentation-local state local. Derive cart counts and totals from item
+  data, selected options, and quantities rather than maintaining duplicate
+  totals.
+- Treat `src/data/foodCatalog.ts` as the source for food descriptions,
+  ingredients, categories, base prices, and customization options. Model
+  options per product/category, including required/optional state, single or
+  multiple selection, defaults, and price adjustments.
+- Food selection should open `/food/[itemId]`. Keep the detail experience
+  usable on Android and web, and persist the selected options, option-adjusted
+  price, quantity, and special instructions when adding to cart. Only merge
+  cart lines when product, options, and instructions match.
+- Preserve the current customer journey and route intent unless the task
+  explicitly changes it: welcome, home, restaurant, cart, order tracking, and
+  profile. Keep the cart checkout action clear of fixed navigation.
+
+## Product and behavior rules
+
+- The initial market is Lusaka, Zambia. Display whole-kwacha prices with the
+  `K` prefix (for example `K65`) and delivery estimates in a readable minutes
+  range.
+- Keep restaurant/menu data and fee calculations clearly identified as
+  prototype data until an actual service is connected.
+- Do not imply that login, checkout/payment, address selection, order status,
+  reviews, courier contact, or delivery estimates are real unless they are
+  backed by working integrations.
+- Preserve quantity constraints: quantities cannot become negative; item
+  counts and monetary totals must reflect the current cart.
+- Required customizations must have a valid selection before adding the item.
+  Optional selections must not be required by accident. Apply option price
+  adjustments once per item and multiply the configured unit price by quantity.
+- Make any added interactive control functional. Do not ship decorative
+  controls that appear actionable but do nothing; if an action is a prototype
+  placeholder, label or document it clearly.
+
+## UI and accessibility rules
+
+- Follow [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) for colors, spacing, typography
+  direction, shapes, cards, buttons, search, navigation, photography, and
+  motion. Do not introduce a competing palette or visual language without an
+  explicit design change.
+- Build mobile-first, support narrow screens, and use safe areas appropriately.
+  Avoid fixed widths or heights that clip content on different devices.
+- Keep touch targets comfortable and ensure scroll content is not obscured by
+  fixed bottom navigation or sticky actions.
+- Use accessible labels for icon-only buttons and meaningful names for inputs;
+  preserve roles and selected/pressed state where applicable.
+- Provide legible contrast, visible pressed/selected states, and clear loading,
+  empty, and error states when adding asynchronous or service-backed flows.
+- Use food imagery that supports the content and remains legible with suitable
+  cropping/scrims. Do not add large binary assets or new image services without
+  a clear need.
+
+## Windows development and validation
+
+The workspace path contains spaces and an ampersand. When using Windows
+Command Prompt, quote the entire project path. The app's npm scripts invoke
+local tools through Node to avoid Windows shim/path parsing problems.
+
+```cmd
+cd /d "D:\Program Files\VIBE_Projects\App&Web_Projects\AppProjects\Easy eats\QuickEats"
+npm install
+npm run start:tunnel
 ```
 
-Run lint and typecheck before declaring any task done.
+`npm run start:tunnel` launches Expo Go mode and provides a QR code suitable
+for scanning with Expo Go on Android. `npm start` uses the local network.
+`npm run android` attempts to launch a connected Android device/emulator and
+requires Android tooling; it is not required for QR testing.
+Do not create generated native folders as part of routine Expo Go testing.
 
-## Navigation & Routing
+Before declaring a code change complete, run the smallest relevant checks.
+For typical app changes run:
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+```cmd
+npm run lint
+npm run typecheck
+npm exec --yes -- expo-doctor
+```
 
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+For route, bundler, or UI changes, also verify a web export or run the app in
+Expo Go when available. Report any validation that could not be completed.
