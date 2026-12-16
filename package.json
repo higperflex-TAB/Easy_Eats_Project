@@ -3,9 +3,17 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.1.2",
+    "expo-asset": "~58.0.21",
+    "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
+    "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
+    "expo-location": "~58.0.24",
+    "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.35",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
@@ -19,6 +27,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "supabase": "^3.5.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -29,7 +38,8 @@
     "ios": "node ./node_modules/expo/bin/cli start --ios",
     "web": "node ./node_modules/expo/bin/cli start --web",
     "lint": "node ./node_modules/eslint/bin/eslint.js .",
-    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit"
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
+    "verify:orders": "node ./scripts/verify-orders.mjs"
   },
   "private": true
 }

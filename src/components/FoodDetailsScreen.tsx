@@ -1,30 +1,23 @@
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
   ImageBackground,
+  Keyboard,
+  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatCurrency } from '../config/regions';
 import type { CustomizationGroup, FoodItem } from '../data/foodCatalog';
-import { getFoodItem } from '../data/foodCatalog';
+import { useMenu } from '../context/MenuContext';
 import { useQuickEats } from '../context/QuickEatsContext';
-
-const colors = {
-  red: '#E7192D',
-  redDark: '#BD001E',
-  ink: '#171717',
-  muted: '#777477',
-  canvas: '#F4F4F6',
-  white: '#FFFFFF',
-  line: '#E5E2E1',
-  paleRed: '#FFEDEB',
-};
+import { colors } from '../theme';
 
 function getDefaultSelections(item: FoodItem | undefined) {
   if (!item) return {};
@@ -37,7 +30,9 @@ function getDefaultSelections(item: FoodItem | undefined) {
 
 function formatPriceDelta(amount: number) {
   if (amount === 0) return 'Included';
-  return amount > 0 ? `+K${amount}` : `−K${Math.abs(amount)}`;
+  return amount > 0
+    ? `+${formatCurrency(amount)}`
+    : `−${formatCurrency(Math.abs(amount))}`;
 }
 
 function CustomizationOptionRow({
@@ -61,6 +56,7 @@ function CustomizationOptionRow({
     <Pressable
       accessibilityRole={isMultiple ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected, selected }}
+      aria-checked={selected}
       onPress={onPress}
       style={({ pressed }) => [
         styles.optionRow,
@@ -68,7 +64,10 @@ function CustomizationOptionRow({
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.selectionMark, isMultiple && styles.checkbox, selected && styles.selectionMarkSelected]}>
+      <View
+        aria-hidden
+        style={[styles.selectionMark, isMultiple && styles.checkbox, selected && styles.selectionMarkSelected]}
+      >
         {selected ? <Text style={styles.selectionCheck}>{isMultiple ? '✓' : '•'}</Text> : null}
       </View>
       <Text style={styles.optionLabel}>{label}</Text>
@@ -81,13 +80,30 @@ function CustomizationOptionRow({
 
 export default function FoodDetailsScreen({ itemId }: { itemId: string }) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { addToCart } = useQuickEats();
-  const item = getFoodItem(itemId);
+  const { items, status } = useMenu();
+  const item = items.find((menuItem) => menuItem.id === itemId);
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string[]>>(() =>
     getDefaultSelections(item),
   );
   const [quantity, setQuantity] = useState(1);
   const [specialInstructions, setSpecialInstructions] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () =>
+      setKeyboardVisible(true),
+    );
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () =>
+      setKeyboardVisible(false),
+    );
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
   const selectedOptionIds = useMemo(
     () =>
@@ -144,6 +160,7 @@ export default function FoodDetailsScreen({ itemId }: { itemId: string }) {
 
     addToCart({
       item,
+      restaurantSlug: item.restaurantSlug,
       quantity,
       unitPrice,
       selectedOptionIds,
@@ -155,27 +172,37 @@ export default function FoodDetailsScreen({ itemId }: { itemId: string }) {
 
   if (!item) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <StatusBar style="dark" />
         <View style={styles.notFound}>
-          <Text style={styles.notFoundTitle}>Food item not found</Text>
-          <Text style={styles.notFoundCopy}>This item may no longer be available.</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.replace('/home')} style={styles.backToMenu}>
-            <Text style={styles.backToMenuLabel}>Back to menu</Text>
-          </Pressable>
+          <Text style={styles.notFoundTitle}>
+            {status === 'loading' ? 'Loading item…' : 'Food item not found'}
+          </Text>
+          <Text style={styles.notFoundCopy}>
+            {status === 'loading'
+              ? 'Fetching the latest menu.'
+              : 'This item may no longer be available.'}
+          </Text>
+          {status === 'loading' ? null : (
+            <Pressable accessibilityRole="button" onPress={() => router.replace('/home')} style={styles.backToMenu}>
+              <Text style={styles.backToMenuLabel}>Back to menu</Text>
+            </Pressable>
+          )}
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
       <View style={styles.screen}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets
         >
           <ImageBackground source={{ uri: item.image }} style={styles.hero}>
             <Pressable
@@ -192,7 +219,7 @@ export default function FoodDetailsScreen({ itemId }: { itemId: string }) {
             <Text style={styles.restaurantName}>{item.restaurant} · {item.category}</Text>
             <Text style={styles.title}>{item.name}</Text>
             <Text style={styles.description}>{item.description}</Text>
-            <Text style={styles.basePrice}>From K{item.price}</Text>
+            <Text style={styles.basePrice}>From {formatCurrency(item.price)}</Text>
 
             <View style={styles.ingredientsSection}>
               <Text style={styles.sectionTitle}>Ingredients</Text>
@@ -256,42 +283,46 @@ export default function FoodDetailsScreen({ itemId }: { itemId: string }) {
           </View>
         </ScrollView>
 
-        <View style={styles.bottomBar}>
-          <View style={styles.quantityControl}>
+        {keyboardVisible ? null : (
+          <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
+            <View style={styles.quantityControl}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Decrease quantity"
+                accessibilityState={{ disabled: quantity <= 1 }}
+                disabled={quantity <= 1}
+                onPress={() => setQuantity((current) => Math.max(1, current - 1))}
+                style={[styles.quantityButton, quantity <= 1 && styles.quantityButtonDisabled]}
+              >
+                <Text style={styles.quantityGlyph}>−</Text>
+              </Pressable>
+              <Text accessibilityLabel={`Quantity ${quantity}`} style={styles.quantityValue}>{quantity}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Increase quantity"
+                onPress={() => setQuantity((current) => current + 1)}
+                style={styles.quantityButton}
+              >
+                <Text style={[styles.quantityGlyph, styles.quantityPlus]}>+</Text>
+              </Pressable>
+            </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Decrease quantity"
-              accessibilityState={{ disabled: quantity <= 1 }}
-              disabled={quantity <= 1}
-              onPress={() => setQuantity((current) => Math.max(1, current - 1))}
-              style={[styles.quantityButton, quantity <= 1 && styles.quantityButtonDisabled]}
+              accessibilityState={{ disabled: requiredChoicesMissing }}
+              disabled={requiredChoicesMissing}
+              onPress={handleAddToCart}
+              style={({ pressed }) => [
+                styles.addButton,
+                requiredChoicesMissing && styles.addButtonDisabled,
+                pressed && !requiredChoicesMissing && styles.pressed,
+              ]}
             >
-              <Text style={styles.quantityGlyph}>−</Text>
-            </Pressable>
-            <Text accessibilityLabel={`Quantity ${quantity}`} style={styles.quantityValue}>{quantity}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Increase quantity"
-              onPress={() => setQuantity((current) => current + 1)}
-              style={styles.quantityButton}
-            >
-              <Text style={[styles.quantityGlyph, styles.quantityPlus]}>+</Text>
+              <Text style={styles.addButtonLabel}>
+                Add to cart · {formatCurrency(unitPrice * quantity)}
+              </Text>
             </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: requiredChoicesMissing }}
-            disabled={requiredChoicesMissing}
-            onPress={handleAddToCart}
-            style={({ pressed }) => [
-              styles.addButton,
-              requiredChoicesMissing && styles.addButtonDisabled,
-              pressed && !requiredChoicesMissing && styles.pressed,
-            ]}
-          >
-            <Text style={styles.addButtonLabel}>Add to cart · K{unitPrice * quantity}</Text>
-          </Pressable>
-        </View>
+        )}
       </View>
     </SafeAreaView>
   );
